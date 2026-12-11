@@ -1,0 +1,10 @@
+# 脚本与源码的换行符必须固定，否则 Linux 上 .sh 带 CRLF 会直接报错
+*.sh   text eol=lf
+*.py   text eol=lf
+*.css  text eol=lf
+*.html text eol=lf
+*.md   text eol=lf
+*.txt  text eol=lf
+# Windows 批处理必须是 CRLF
+*.bat  text eol=crlf
+*.ps1  text eol=crlf

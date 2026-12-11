@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>请求监视</title>
+<style>
+:root{--bg:#0f1419;--panel:#161c24;--panel2:#1c242e;--line:#2a3441;--tx:#e6edf3;--tx2:#9fb0c0;--tx3:#6b7c8d;
+  --acc:#4cc2ff;--ok:#3fb950;--warn:#e3b341;--err:#f85149;--vio:#a371f7;--r:10px;
+  --mono:ui-monospace,"Cascadia Mono",Consolas,"Microsoft YaHei Mono",monospace}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);
+  font:14px/1.6 "Microsoft YaHei","PingFang SC","Segoe UI",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+#wrap{display:grid;grid-template-columns:1fr 0;height:100vh;transition:grid-template-columns .18s}
+#wrap.open{grid-template-columns:minmax(0,1fr) min(60vw,780px)}
+#left{display:flex;flex-direction:column;min-width:0}
+header{padding:12px 18px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header h1{font-size:16px;margin:0}
+.stat{font-size:12px;color:var(--tx3)}
+.stat b{color:var(--tx);font-family:var(--mono);font-size:14px}
+.sp{flex:1}
+.btn{all:unset;cursor:pointer;padding:6px 12px;border-radius:8px;background:#22303f;border:1px solid var(--line);font-size:13px}
+.btn:hover{background:#2b3b4d}
+.btn.dng{background:#3a1c1c;border-color:#5c1f1c;color:#ff8b82}
+.btn.sm{padding:3px 9px;font-size:12px;border-radius:6px}
+select{background:#0b0f14;border:1px solid var(--line);border-radius:7px;padding:5px 8px}
+label.ck{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--tx2);cursor:pointer}
+#list{flex:1;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 12px;text-align:left;border-bottom:1px solid #1f2732;white-space:nowrap}
+th{color:var(--tx3);font-weight:600;position:sticky;top:0;background:var(--panel);z-index:1}
+td.m{font-family:var(--mono)}
+tbody tr{cursor:pointer}
+tbody tr:hover td{background:#1a222c}
+tbody tr.sel td{background:#1d2b3a}
+.badge{padding:1px 8px;border-radius:99px;font-size:12px;border:1px solid var(--line)}
+.badge.run{color:var(--warn);border-color:#5a4a17}
+.badge.done{color:var(--ok);border-color:#1d4b28}
+.badge.err{color:var(--err);border-color:#5c1f1c}
+.badge.queued{color:var(--tx2)}
+.badge.aux{color:var(--vio);border-color:#3d2f63}
+.badge.main{color:var(--acc);border-color:#1d4b6e}
+.kindbar{margin:10px 16px 0;padding:8px 12px;border-radius:8px;border:1px solid #3d2f63;background:#1b1630;
+  color:#c9b6ff;font-size:12.5px;line-height:1.6}
+.kindbar b{color:var(--vio)}
+.empty{padding:40px;text-align:center;color:var(--tx3)}
+#side{border-left:1px solid var(--line);background:var(--panel);overflow:auto;display:none;min-width:0}
+#wrap.open #side{display:block}
+#side .hd{padding:10px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;position:sticky;top:0;background:var(--panel);z-index:2}
+#side .hd b{font-family:var(--mono);font-size:13px}
+.sec{padding:12px 16px;border-bottom:1px solid #1f2732}
+.sec .bar{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.sec .bar h3{margin:0;font-size:12.5px;color:var(--tx2);font-weight:600;flex:1}
+.sec .bar .cnt{font-size:12px;color:var(--tx3);font-family:var(--mono)}
+.sec .body{max-height:250px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#0b0f14}
+.sec .body.exp{max-height:none}
+.sec pre{margin:0;padding:10px;white-space:pre-wrap;word-break:break-word;font-family:var(--mono);font-size:12.5px;line-height:1.6}
+.kv{display:grid;grid-template-columns:100px 1fr;gap:4px 12px;font-size:13px}
+.kv span:nth-child(odd){color:var(--tx3)}
+.kv span:nth-child(even){font-family:var(--mono);word-break:break-all}
+.msgs{display:flex;flex-direction:column;gap:8px;padding:8px}
+.m{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.m .rh{padding:4px 10px;background:var(--panel2);font-size:12px;display:flex;gap:8px;align-items:center;cursor:pointer}
+.m.cur{border-color:var(--acc)}
+.m.cur .rh{background:#14304a}
+.curtag{font-size:11px;padding:1px 7px;border-radius:99px;background:var(--acc);color:#06121c;font-weight:600}
+.m .rh .r{font-weight:600}
+.m .rh .n{color:var(--tx3);margin-left:auto;font-family:var(--mono)}
+.m .rh .hint{font-size:11px;color:var(--tx3)}
+.m .tc{padding:8px 10px;white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.65;max-height:340px;overflow:auto}
+.m.fold .tc{max-height:120px}
+.m.fold.open .tc{max-height:none}
+.uq{margin:8px 8px 0;border:1px solid var(--acc);border-radius:9px;overflow:hidden;background:#0e2233}
+.uq .uh{padding:6px 10px;background:#14304a;font-size:12.5px;display:flex;gap:8px;align-items:center}
+.uq .uh b{color:var(--acc)}
+.uq .uh .n{margin-left:auto;color:var(--tx3);font-family:var(--mono);font-size:12px}
+.uq .ut{padding:10px;white-space:pre-wrap;word-break:break-word;font-size:14px;line-height:1.7;max-height:360px;overflow:auto}
+.filters{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px 0}
+.fbtn{all:unset;cursor:pointer;font-size:12px;padding:3px 10px;border-radius:99px;border:1px solid var(--line);color:var(--tx2)}
+.fbtn:hover{border-color:var(--acc)}
+.fbtn.on{background:var(--acc);color:#06121c;border-color:var(--acc);font-weight:600}
+.trunc{margin:8px 8px 0;padding:7px 10px;border-radius:8px;border:1px solid #5a4a17;background:#2a2412;
+  color:var(--warn);font-size:12.5px;line-height:1.6}
+.r.system{color:var(--warn)}.r.user{color:var(--acc)}.r.assistant{color:var(--ok)}.r.tool{color:var(--vio)}
+.imgp{display:flex;gap:6px;flex-wrap:wrap;padding:6px 10px;border-top:1px dashed var(--line)}
+.imgp img{height:56px;border-radius:6px;border:1px solid var(--line)}
+.imgp span{font-size:12px;color:var(--tx3)}
+.params{display:flex;gap:8px;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--line)}
+.params span{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--panel2);color:var(--tx2);font-family:var(--mono)}
+.x{all:unset;cursor:pointer;color:var(--tx3);font-size:18px;line-height:1}
+.x:hover{color:var(--tx)}
+#viewer{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;z-index:9;flex-direction:column}
+#viewer.on{display:flex}
+#viewer .vh{padding:10px 16px;display:flex;gap:10px;align-items:center;background:var(--panel);border-bottom:1px solid var(--line)}
+#viewer .vh b{flex:1;font-size:14px}
+#viewer pre{flex:1;margin:0;padding:18px 22px;overflow:auto;background:var(--bg);border:0;border-radius:0;
+  white-space:pre-wrap;word-break:break-word;font-family:var(--mono);font-size:13.5px;line-height:1.7}
+</style>
+<link rel="stylesheet" href="/web/theme.css">
+<script>try{document.documentElement.setAttribute("data-theme", localStorage.getItem("basalt.theme")||"dark")}catch(e){}</script>
+</head>
+<body>
+<div id="wrap">
+  <div id="left">
+    <header>
+      <h1>请求监视</h1>
+      <span class="stat">进行中 <b id="s-fly">0</b></span>
+      <span class="stat">保留 <b id="s-cap">0</b> 条</span>
+      <span class="sp"></span>
+      <label class="ck"><input type="checkbox" id="auto" checked>自动刷新</label>
+      <select id="gap"><option value="1500">1.5 秒</option><option value="3000" selected>3 秒</option><option value="10000">10 秒</option></select>
+      <label class="ck"><input type="checkbox" id="onlyrun">只看进行中</label>
+      <label class="ck" title="提示词很小且输出极短，多半是标题生成之类的辅助请求"><input type="checkbox" id="hideaux">隐藏辅助请求</label>
+      <button class="btn" id="refresh">刷新</button>
+      <button class="btn dng" id="clear">清空记录</button>
+    </header>
+    <div id="list">
+      <table>
+        <thead><tr>
+          <th>时间</th><th>类型</th><th>状态</th><th>模型</th><th>接口</th><th>流式</th>
+          <th>提示词</th><th>输出</th><th>首字</th><th>总耗时</th><th>HTTP</th><th>错误</th>
+        </tr></thead>
+        <tbody id="tb"></tbody>
+      </table>
+      <div class="empty" id="empty">暂无请求记录</div>
+    </div>
+  </div>
+  <aside id="side">
+    <div class="hd"><span class="sp"></span><b id="d-id">—</b><span class="sp"></span><button class="x" id="close">×</button></div>
+    <div id="d-body"></div>
+  </aside>
+</div>
+
+<div id="viewer">
+  <div class="vh"><b id="v-title">查看</b><button class="btn sm" id="v-copy">复制</button><button class="btn sm" id="v-close">关闭</button></div>
+  <pre id="v-body"></pre>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const S = { rows:[], sel:null, timer:null, secs:[] };
+const KEY = "basalt.apiKey";
+const esc = s => String(s??"").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const num = n => (n===null||n===undefined||n==="") ? "—" : Number(n).toLocaleString("zh-CN");
+const clock = t => t ? new Date(t*1000).toLocaleTimeString("zh-CN",{hour12:false}) : "—";
+const dur = s => (s===null||s===undefined) ? "—" : (s<1 ? (s*1000).toFixed(0)+" 毫秒" : s.toFixed(2)+" 秒");
+const ROLE = {system:"系统", user:"用户", assistant:"助手", tool:"工具", developer:"开发者"};
+const STATE = {queued:"排队中", running:"进行中", streaming:"输出中", done:"完成", finished:"完成", error:"出错", cancelled:"已取消", aborted:"已中止"};
+
+async function api(path, opts){
+  const h = Object.assign({Accept:"application/json"}, (opts&&opts.headers)||{});
+  const k = localStorage.getItem(KEY); if(k) h["Authorization"] = "Bearer "+k;
+  return fetch(path, Object.assign({cache:"no-store"}, opts||{}, {headers:h}));
+}
+
+async function load(){
+  try{
+    const r = await api("/api/monitor");
+    if(!r.ok) return;
+    const d = await r.json();
+    S.rows = d.requests || [];
+    $("s-fly").textContent = d.in_flight ?? 0;
+    $("s-cap").textContent = d.capacity ?? 0;
+    render();
+  }catch(e){ }
+}
+
+/* 列表里只能看到摘要字段，用「提示词很小 + 输出极短」粗判为辅助请求；
+   点开详情后用系统提示/输出内容精确判定 */
+function kindOf(r){
+  const u = r.usage || {};
+  const p = u.prompt_tokens || 0, c = u.completion_tokens || 0;
+  return (p > 0 && p < 2000 && c < 200) ? "aux" : "main";
+}
+function detectKind(d){
+  const raw = d.input || "", out = d.output || "";
+  if(/isNewTopic/.test(out) || /generate a concise[\s\S]{0,60}title/i.test(raw)) return "title";
+  return "main";
+}
+
+function render(){
+  const only = $("onlyrun").checked, hide = $("hideaux").checked;
+  const rows = S.rows.filter(r => (!only || !r.finished_at) && (!hide || kindOf(r) !== "aux"));
+  $("empty").style.display = rows.length ? "none" : "block";
+  $("tb").innerHTML = rows.map(r => {
+    const st = r.state || (r.finished_at ? "done" : "running");
+    const cls = st==="error" ? "err" : (r.finished_at ? "done" : (st==="queued" ? "queued" : "run"));
+    const u = r.usage || {};
+    const k = kindOf(r);
+    return `<tr data-id="${esc(r.id)}" class="${S.sel===r.id?'sel':''}">
+      <td class="m">${clock(r.started_at)}</td>
+      <td><span class="badge ${k}" title="${k==='aux'?'提示词很小且输出极短，多半是标题生成之类的辅助请求':'常规对话请求'}">${k==='aux'?'辅助':'对话'}</span></td>
+      <td><span class="badge ${cls}">${STATE[st]||st}</span></td>
+      <td>${esc(r.model||"—")}</td>
+      <td class="m">${esc(r.path||"—")}</td>
+      <td>${r.stream?"是":"否"}</td>
+      <td class="m">${num(u.prompt_tokens ?? r.prompt_tokens)}</td>
+      <td class="m">${num(u.completion_tokens ?? r.output_tokens)}</td>
+      <td class="m">${dur(r.first_token_s)}</td>
+      <td class="m">${dur(r.wallclock_s)}</td>
+      <td class="m">${r.http_status ?? "—"}</td>
+      <td>${r.error ? esc(String(r.error).slice(0,40)) : "—"}</td>
+    </tr>`;
+  }).join("");
+}
+
+/* ── 详情 ── */
+$("tb").onclick = async e => {
+  const tr = e.target.closest("tr"); if(!tr) return;
+  const id = tr.dataset.id;
+  S.sel = id; render();
+  $("wrap").classList.add("open");
+  $("d-id").textContent = id;
+  $("d-body").innerHTML = `<div class="sec"><h3 style="font-size:12.5px;color:var(--tx2)">加载中…</h3></div>`;
+  try{
+    const r = await api("/api/monitor?id=" + encodeURIComponent(id));
+    if(!r.ok){ $("d-body").innerHTML = `<div class="sec"><h3>读取失败（${r.status}）</h3></div>`; return; }
+    showDetail(await r.json());
+  }catch(err){ $("d-body").innerHTML = `<div class="sec"><h3>出错：${esc(err.message)}</h3></div>`; }
+};
+
+function partHtml(c){
+  if(typeof c === "string") return esc(c);
+  if(!Array.isArray(c)) return esc(JSON.stringify(c));
+  const txt = [], imgs = [];
+  for(const p of c){
+    if(!p || typeof p !== "object"){ txt.push(esc(String(p))); continue; }
+    if(p.type === "text") txt.push(esc(p.text ?? ""));
+    else if(p.type === "image_url"){
+      const u = p.image_url?.url || "";
+      if(u.startsWith("data:image")) imgs.push(`<img src="${u}">`);
+      else imgs.push(`<span>图片 ${esc(u.slice(0,60))}</span>`);
+    } else if(p.type === "input_text") txt.push(esc(p.text ?? ""));
+    else txt.push(esc(JSON.stringify(p)));
+  }
+  return (txt.join("\n") || "") + (imgs.length ? `<div class="imgp">${imgs.join("")}</div>` : "");
+}
+
+/* 括号配平扫描：把文本里所有完整的顶层 {...} 抠出来（容忍字符串、转义、以及被截断的残缺首尾）。
+   startInStr=true 用于「文本从字符串中间开始」的情况（截断后的尾部正是如此）。 */
+function scanObjects(text, startInStr){
+  const out = [];
+  let depth = 0, start = -1, inStr = !!startInStr, esc = false;
+  for(let i = 0; i < text.length; i++){
+    const c = text[i];
+    if(inStr){
+      if(esc) esc = false;
+      else if(c === "\\") esc = true;
+      else if(c === '"') inStr = false;
+      continue;
+    }
+    if(c === '"'){ inStr = true; continue; }
+    if(c === "{"){ if(depth === 0) start = i; depth++; }
+    else if(c === "}"){
+      if(depth > 0){
+        depth--;
+        if(depth === 0 && start >= 0){ out.push(text.slice(start, i + 1)); start = -1; }
+      }
+    }
+  }
+  return out;
+}
+/* 从可能不完整（被截断）的请求体里捞出消息对象：只要同时有 role 和 content 就算。
+   截断后首尾两段各自独立扫描，避免残缺括号把后面的对象吞掉；
+   每段按「不在字符串里 / 在字符串里」两种起始状态各扫一遍，取捞到更多消息的那次。 */
+function parseMessages(text){
+  const all = [];
+  for(const part of String(text).split(/…\[中间省略 \d+ 字\]…/)){
+    const at = part.indexOf('"messages"');
+    const region = at >= 0 ? part.slice(at) : part;
+    let best = [];
+    for(const s0 of [false, true]){
+      const found = [];
+      for(const s of scanObjects(region, s0)){
+        try{
+          const o = JSON.parse(s);
+          if(o && typeof o === "object" && o.role && ("content" in o)) found.push(o);
+        }catch(e){ }
+      }
+      if(found.length > best.length) best = found;
+    }
+    all.push(...best);
+  }
+  return all;
+}
+function pickParam(raw, key){
+  const m = raw.match(new RegExp('"' + key + '"\\s*:\\s*("[^"]*"|-?[\\d.]+|true|false)'));
+  return m ? m[1].replace(/^"|"$/g, "") : undefined;
+}
+
+function textOf(c){
+  if(typeof c === "string") return c;
+  if(!Array.isArray(c)) return "";
+  return c.filter(p => p && (p.type === "text" || p.type === "input_text")).map(p => p.text || "").join("\n");
+}
+/* agent 请求里真正敲的那句话常被 <user_query> 包着，或混着 <system-reminder> 之类 */
+function extractQuery(text){
+  if(!text) return null;
+  const m = text.match(/<user_query>([\s\S]*?)<\/user_query>/);
+  if(m) return {t: m[1].trim(), how: "已从 user_query 标签提取"};
+  const s = text.replace(/<system-reminder[\s\S]*?<\/system-reminder>/g, "").trim();
+  if(s && s !== text.trim()) return {t: s, how: "已去掉系统提醒"};
+  return {t: text.trim(), how: ""};
+}
+
+function inputHtml(raw, truncated){
+  let o = null, msgs = null, partial = false;
+  try{ o = JSON.parse(raw); }catch(e){ o = null; }
+  if(o && Array.isArray(o.messages)) msgs = o.messages;
+  else{
+    msgs = parseMessages(raw);
+    if(!msgs.length) return null;
+    partial = true;
+  }
+  const ps = [];
+  const src = o || {};
+  for(const k of ["temperature","top_p","top_k","min_p","max_tokens","repetition_penalty","reasoning_effort","seed"]){
+    const v = src[k] !== undefined ? src[k] : pickParam(raw, k);
+    if(v !== undefined && v !== null) ps.push(`${k}=${v}`);
+  }
+  const stream = src.stream !== undefined ? src.stream : pickParam(raw, "stream") === "true";
+  if(stream) ps.push("流式");
+  const tools = Array.isArray(src.tools) ? src.tools.length : (raw.match(/"tools"\s*:/g) ? "若干" : 0);
+  if(tools) ps.push(`工具 ${tools} 个`);
+
+  let lastUser = -1;
+  msgs.forEach((m, i) => { if((m.role||"user") === "user") lastUser = i; });
+
+  const counts = {};
+  const cards = msgs.map((m, i) => {
+    const role = m.role || "user";
+    counts[role] = (counts[role]||0) + 1;
+    const len = typeof m.content === "string" ? m.content.length : JSON.stringify(m.content||"").length;
+    const cur = i === lastUser;
+    const fold = role === "system" || role === "tool" || role === "developer";
+    return `<div class="m ${cur?'cur':''} ${fold?'fold':''}" data-role="${role}">
+      <div class="rh"><span class="r ${role}">${ROLE[role]||role}</span>
+        ${cur ? '<span class="curtag">本轮输入</span>' : ''}
+        ${fold ? '<span class="hint">点击展开</span>' : ''}
+        <span class="n">第 ${i+1} 条 · ${num(len)} 字</span></div>
+      <div class="tc">${partHtml(m.content)}</div>
+    </div>`;
+  }).join("");
+
+  const q = lastUser >= 0 ? extractQuery(textOf(msgs[lastUser].content)) : null;
+  const uq = q && q.t ? `<div class="uq">
+      <div class="uh"><b>本轮用户输入</b>${q.how ? `<span class="hint">${esc(q.how)}</span>` : ''}
+        <span class="n">${num(q.t.length)} 字</span></div>
+      <div class="ut">${esc(q.t)}</div>
+    </div>` : "";
+
+  const gap = raw.match(/…\[中间省略 (\d+) 字\]…/);
+  const banner = (truncated || gap) ? `<div class="trunc">输入超过 131,072 字被截断${
+      gap ? `，中间省略 ${num(gap[1])} 字` : ""}。首尾均已保留，本轮用户输入通常在末尾。</div>` : "";
+
+  const fl = [["all","全部"],["user","用户"],["system","系统"],["assistant","助手"],["tool","工具"]]
+    .filter(([k]) => k === "all" || counts[k])
+    .map(([k,t]) => `<button class="fbtn ${k==='all'?'on':''}" data-filter="${k}">${t}${counts[k]?` ${counts[k]}`:''}</button>`).join("");
+
+  return banner + uq + `<div class="params">${ps.map(p=>`<span>${esc(p)}</span>`).join("")}</div>` +
+         `<div class="filters">${fl}</div><div class="msgs">${cards}</div>`;
+}
+
+function showDetail(d){
+  const u = d.usage || {}, t = d.timings || {};
+  const kv = [
+    ["模型", d.model], ["接口", d.path], ["状态", STATE[d.state]||d.state],
+    ["开始", clock(d.started_at)], ["结束", clock(d.finished_at)],
+    ["流式", d.stream ? "是" : "否"], ["响应格式", d.response_format || "默认"],
+    ["首字延迟", dur(d.first_token_s)], ["总耗时", dur(d.wallclock_s)],
+    ["HTTP", d.http_status ?? "—"],
+    ["提示词 token", num(u.prompt_tokens)], ["输出 token", num(u.completion_tokens)],
+    ["合计 token", num(u.total_tokens)],
+    ["解码速度", t.predicted_per_second ? t.predicted_per_second + " t/s" : "—"],
+    ["预填充", t.prompt_ms ? (t.prompt_ms/1000).toFixed(2)+" 秒" : "—"],
+  ];
+  S.secs = [];
+  const add = (title, text, html) => {
+    if(!text) return;
+    S.secs.push({title, text, html});
+  };
+
+  // 顺序：对话框输入 → 思考过程 → 输出 → 工具调用 → 错误 → 完整响应 → 提供的工具 → 基本信息 → 原始记录
+  const ih = d.input ? inputHtml(d.input, d.input_truncated) : null;
+  add("输入" + (ih ? (ih.includes("class=\"trunc\"") ? "（截断后解析）" : "（已解析为对话）") : "（原始请求）"),
+      d.input, ih || `<pre>${esc(d.input)}</pre>`);
+  add("思考过程", d.reasoning, `<pre>${esc(d.reasoning)}</pre>`);
+  add("输出", d.output, `<pre>${esc(d.output)}</pre>`);
+  if(d.tool_calls && d.tool_calls.length) add("工具调用", JSON.stringify(d.tool_calls, null, 2), `<pre>${esc(JSON.stringify(d.tool_calls,null,2))}</pre>`);
+  if(d.error) add("错误", String(d.error), `<pre>${esc(String(d.error))}</pre>`);
+  add("完整响应", d.response, `<pre>${esc(d.response)}</pre>`);
+  if(d.tools) add("提供的工具", JSON.stringify(d.tools, null, 2), `<pre>${esc(JSON.stringify(d.tools,null,2))}</pre>`);
+
+  const infoHtml = `<div class="sec"><div class="bar"><h3>基本信息</h3></div>
+      <div class="kv">${kv.map(([k,v])=>`<span>${k}</span><span>${esc(v??"—")}</span>`).join("")}</div></div>`;
+
+  add("原始记录", JSON.stringify(d, null, 2), `<pre>${esc(JSON.stringify(d,null,2))}</pre>`);
+
+  const secs = S.secs.map((s, i) => {
+    const body = `<div class="sec">
+      <div class="bar"><h3>${s.title}</h3><span class="cnt">${num(s.text.length)} 字</span>
+        <button class="btn sm" data-copy="${i}">复制</button>
+        <button class="btn sm" data-exp="${i}">展开</button>
+        <button class="btn sm" data-full="${i}">全屏</button></div>
+      <div class="body" id="sec-${i}">${s.html}</div>
+    </div>`;
+    return s.title === "原始记录" ? infoHtml + body : body;
+  }).join("");
+
+  const kind = detectKind(d);
+  const kbar = kind === "title"
+    ? `<div class="kindbar">这是 WorkBuddy 自动发的<b>标题生成</b>请求（系统提示要求生成 3-7 词的会话标题），不是你与模型的对话。
+       真正的对话请求是同一时刻提示词更大的那条记录。</div>`
+    : "";
+
+  $("d-body").innerHTML = kbar + secs;
+}
+
+$("d-body").onclick = async e => {
+  const f = e.target.closest("[data-filter]");
+  if(f){
+    const role = f.dataset.filter;
+    document.querySelectorAll("#d-body .fbtn").forEach(x => x.classList.toggle("on", x === f));
+    document.querySelectorAll("#d-body .m[data-role]").forEach(m => {
+      m.style.display = (role === "all" || m.dataset.role === role) ? "" : "none";
+    });
+    return;
+  }
+  const rh = e.target.closest(".rh");
+  if(rh){
+    const card = rh.closest(".m");
+    if(card && card.classList.contains("fold")){
+      card.classList.toggle("open");
+      const hint = rh.querySelector(".hint");
+      if(hint) hint.textContent = card.classList.contains("open") ? "点击收起" : "点击展开";
+    }
+    return;
+  }
+  const b = e.target.closest("button"); if(!b) return;
+  if(b.dataset.copy !== undefined){
+    try{ await navigator.clipboard.writeText(S.secs[+b.dataset.copy].text); const o=b.textContent; b.textContent="已复制"; setTimeout(()=>b.textContent=o,1200); }catch(_){ }
+  } else if(b.dataset.exp !== undefined){
+    const el = $("sec-"+b.dataset.exp);
+    el.classList.toggle("exp");
+    b.textContent = el.classList.contains("exp") ? "收起" : "展开";
+  } else if(b.dataset.full !== undefined){
+    const s = S.secs[+b.dataset.full];
+    $("v-title").textContent = s.title;
+    $("v-body").textContent = s.text;
+    $("viewer").classList.add("on");
+  }
+};
+$("v-close").onclick = () => $("viewer").classList.remove("on");
+$("v-copy").onclick = async () => { try{ await navigator.clipboard.writeText($("v-body").textContent); $("v-copy").textContent="已复制"; setTimeout(()=>$("v-copy").textContent="复制",1200); }catch(_){ } };
+document.addEventListener("keydown", e => { if(e.key === "Escape") $("viewer").classList.remove("on"); });
+
+$("close").onclick = () => { $("wrap").classList.remove("open"); S.sel=null; render(); };
+$("refresh").onclick = load;
+$("onlyrun").onchange = render;
+$("hideaux").onchange = render;
+$("clear").onclick = async () => {
+  if(!confirm("确定清空已完成的请求记录？")) return;
+  await api("/api/monitor/clear", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"});
+  $("wrap").classList.remove("open"); S.sel=null; load();
+};
+
+function tick(){ clearInterval(S.timer); if($("auto").checked) S.timer = setInterval(load, Number($("gap").value)); }
+$("auto").onchange = tick;
+$("gap").onchange = tick;
+window.addEventListener("message", e => {
+  if(e.data && e.data.theme) document.documentElement.setAttribute("data-theme", e.data.theme);
+});
+tick(); load();
+</script>
+</body>
+</html>

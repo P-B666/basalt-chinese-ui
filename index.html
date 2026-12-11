@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Basalt 控制台</title>
+<style>
+:root{
+  --bg:#0f1419; --panel:#161c24; --panel2:#1c242e; --line:#2a3441;
+  --tx:#e6edf3; --tx2:#9fb0c0; --tx3:#6b7c8d;
+  --acc:#4cc2ff; --ok:#3fb950; --warn:#e3b341; --err:#f85149; --vio:#a371f7;
+  --r:10px; --mono:ui-monospace,"Cascadia Mono",Consolas,"Microsoft YaHei Mono",monospace;
+  --navw:210px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);
+  font:14px/1.55 "Microsoft YaHei","PingFang SC","Segoe UI",system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+#app{display:grid;grid-template-columns:var(--navw) 1fr;height:100vh;position:relative;transition:grid-template-columns .16s}
+body.nav-off{--navw:0px}
+body.nav-off #nav{padding:0;border-right:0;opacity:0;pointer-events:none}
+
+/* 侧栏收起开关：骑在侧栏与主区的交界线上 */
+#sb-toggle{all:unset;cursor:pointer;position:absolute;top:12px;left:calc(var(--navw) - 10px);z-index:4;
+  width:20px;height:34px;border-radius:0 9px 9px 0;background:var(--panel2);border:1px solid var(--line);border-left:0;
+  display:grid;place-items:center;color:var(--tx2);font-size:15px;line-height:1;transition:left .16s,background .12s}
+#sb-toggle:hover{background:#2b3b4d;color:var(--tx)}
+body.nav-off #sb-toggle{left:0;border-left:1px solid var(--line)}
+
+/* 主题切换 */
+#theme-wrap{position:relative}
+#btn-theme{all:unset;cursor:pointer;padding:4px 10px;border-radius:8px;border:1px solid var(--line);
+  background:var(--panel2);font-size:13px;color:var(--tx2)}
+#btn-theme:hover{color:var(--tx)}
+#theme-pop{position:absolute;right:0;top:34px;z-index:8;background:var(--panel);border:1px solid var(--line);
+  border-radius:10px;padding:6px;display:none;min-width:168px;box-shadow:0 8px 30px rgba(0,0,0,.45)}
+#theme-pop.on{display:block}
+.thb{all:unset;cursor:pointer;display:flex;gap:9px;align-items:center;padding:7px 10px;border-radius:7px;
+  font-size:13px;width:100%;box-sizing:border-box}
+.thb:hover{background:var(--panel2)}
+.thb.on{background:#1d2b3a;color:var(--acc);font-weight:600}
+.thb i{width:13px;height:13px;border-radius:50%;border:1px solid var(--line);flex:none}
+
+/* ── 侧栏 ── */
+#nav{background:#0c1015;border-right:1px solid var(--line);padding:16px 10px;display:flex;flex-direction:column;gap:4px;overflow:hidden}
+#nav h1{font-size:16px;margin:0 0 4px 8px;letter-spacing:.5px}
+#nav .ver{font-size:12px;color:var(--tx3);margin:0 0 14px 8px}
+.navb{all:unset;cursor:pointer;padding:9px 12px;border-radius:8px;color:var(--tx2);display:flex;gap:8px;align-items:center}
+.navb:hover{background:var(--panel);color:var(--tx)}
+.navb.on{background:#1d2b3a;color:var(--acc);font-weight:600}
+#conn{margin-top:auto;font-size:12px;color:var(--tx3);padding:8px;display:flex;gap:6px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--tx3);flex:none}
+.dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.dot.bad{background:var(--err)}
+
+/* ── 主区 ── */
+main{display:flex;flex-direction:column;min-width:0;height:100vh}
+header{padding:10px 18px;border-bottom:1px solid var(--line);display:flex;gap:18px;align-items:center;flex-wrap:wrap;background:var(--panel)}
+header .k{color:var(--tx3);font-size:12px;margin-right:4px}
+header .v{font-family:var(--mono);font-size:13px}
+.pill{padding:2px 9px;border-radius:99px;font-size:12px;border:1px solid var(--line);background:var(--panel2)}
+.pill.ok{color:var(--ok);border-color:#1d4b28}
+.pill.warn{color:var(--warn);border-color:#5a4a17}
+.pill.err{color:var(--err);border-color:#5c1f1c}
+section{display:none;flex:1;overflow:auto;padding:18px;min-height:0}
+section.on{display:block}
+section.fill{padding:0}
+
+/* ── 卡片 ── */
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.card h3{margin:0 0 10px;font-size:13px;color:var(--tx2);font-weight:600;letter-spacing:.3px}
+.big{font-size:24px;font-weight:700;font-family:var(--mono)}
+.sub{font-size:12px;color:var(--tx3);margin-top:2px}
+.wide{grid-column:1/-1}
+.row{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px dashed #222b36}
+.row:last-child{border-bottom:0}
+.row span:first-child{color:var(--tx2)}
+.row span:last-child{font-family:var(--mono)}
+
+/* ── 进度条 ── */
+.bar{height:14px;background:#0b0f14;border:1px solid var(--line);border-radius:7px;overflow:hidden;display:flex}
+.bar i{display:block;height:100%}
+.seg-experts{background:#2f81f7}.seg-kv{background:var(--vio)}.seg-other{background:#3a4654}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--tx2);margin-top:8px;flex-wrap:wrap}
+.legend b{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+
+/* ── 表格 ── */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:7px 10px;text-align:left;border-bottom:1px solid #1f2732;white-space:nowrap}
+th{color:var(--tx3);font-weight:600;position:sticky;top:0;background:var(--panel)}
+td.m{font-family:var(--mono)}
+tr:hover td{background:#1a222c}
+.wrap{max-height:320px;overflow:auto}
+
+/* ── 按钮与表单 ── */
+.btn{all:unset;cursor:pointer;padding:7px 14px;border-radius:8px;background:#22303f;border:1px solid var(--line);font-size:13px}
+.btn:hover{background:#2b3b4d}
+.btn.pri{background:#1f6feb;border-color:#2f81f7;color:#fff}
+.btn.pri:hover{background:#2f81f7}
+.btn.dng{background:#3a1c1c;border-color:#5c1f1c;color:#ff8b82}
+.btn.sm{padding:4px 10px;font-size:12px}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.field{display:grid;grid-template-columns:120px 1fr 76px;gap:10px;align-items:center;padding:7px 0}
+.field label{color:var(--tx2);font-size:13px}
+.field small{grid-column:2/4;color:var(--tx3);font-size:11px;margin-top:-4px}
+input[type=range]{width:100%;accent-color:var(--acc)}
+input[type=number],input[type=text],select,textarea{background:#0b0f14;border:1px solid var(--line);border-radius:7px;padding:6px 9px;width:100%}
+textarea{resize:vertical;min-height:70px;font-family:var(--mono);font-size:13px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--acc)}
+.cols{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
+.note{font-size:12px;color:var(--tx3);margin-top:8px;line-height:1.6}
+pre{background:#0b0f14;border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;font-family:var(--mono);font-size:12.5px;margin:0}
+
+/* ── 日志 ── */
+#logbox{background:#0b0f14;border:1px solid var(--line);border-radius:var(--r);height:calc(100vh - 190px);overflow:auto;font-family:var(--mono);font-size:12.5px;padding:8px}
+.ln{display:flex;gap:10px;padding:1px 4px;border-radius:4px}
+.ln:hover{background:#141b23}
+.ln .t{color:var(--tx3);flex:none}
+.ln .lv{flex:none;width:44px}
+.ln.warn .lv,.ln.warn .m{color:var(--warn)}
+.ln.err .lv,.ln.err .m{color:var(--err)}
+.ln .m{white-space:pre-wrap;word-break:break-all}
+.toolbar{display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.toolbar input[type=text]{width:220px}
+.toolbar select{width:auto}
+iframe{width:100%;height:100%;border:0;background:#fff}
+canvas{width:100%;height:120px;display:block}
+</style>
+<link rel="stylesheet" href="/web/theme.css">
+<script>try{document.documentElement.setAttribute("data-theme", localStorage.getItem("basalt.theme")||"dark")}catch(e){}</script>
+</head>
+<body>
+<div id="app">
+  <button id="sb-toggle" title="收起侧栏 Ctrl+B" aria-label="收起侧栏"><span id="sb-arrow">‹</span></button>
+  <nav id="nav">
+    <h1>Basalt 控制台</h1>
+    <div class="ver" id="ver">—</div>
+    <button class="navb on" data-tab="overview">📊 运行概览</button>
+    <button class="navb" data-tab="chat">💬 对话</button>
+    <button class="navb" data-tab="console">🎛️ 参数控制台</button>
+    <button class="navb" data-tab="models">🧩 模型与引擎</button>
+    <button class="navb" data-tab="logs">📜 日志</button>
+    <button class="navb" data-tab="monitor">🔍 请求监视</button>
+    <button class="navb" data-tab="api">🔌 接口速查</button>
+    <div id="conn"><span class="dot" id="dot"></span><span id="conntx">连接中…</span></div>
+  </nav>
+
+  <main>
+    <header>
+      <div><span class="k">模型</span><span class="v" id="h-model">—</span></div>
+      <div><span class="k">状态</span><span class="pill" id="h-state">—</span></div>
+      <div><span class="k">上下文</span><span class="v" id="h-ctx">—</span></div>
+      <div><span class="k">速度</span><span class="v" id="h-tps">—</span></div>
+      <div><span class="k">队列</span><span class="v" id="h-queue">—</span></div>
+      <div><span class="k">视觉</span><span class="v" id="h-img">—</span></div>
+      <div style="flex:1"></div>
+      <div id="theme-wrap">
+        <button id="btn-theme" title="切换主题">🎨 主题</button>
+        <div id="theme-pop"></div>
+      </div>
+    </header>
+
+    <!-- ───────── 概览 ───────── -->
+    <section class="on" data-tab="overview">
+      <div class="grid">
+        <div class="card"><h3>当前状态</h3><div class="big" id="o-state">—</div><div class="sub" id="o-phase">—</div></div>
+        <div class="card"><h3>生成速度</h3><div class="big" id="o-tps">—</div><div class="sub">tokens / 秒</div></div>
+        <div class="card"><h3>预填充速度</h3><div class="big" id="o-pre">—</div><div class="sub">tokens / 秒</div></div>
+        <div class="card"><h3>本次请求</h3><div class="big" id="o-gen">—</div><div class="sub" id="o-gen-sub">已生成 / 提示词</div></div>
+
+        <div class="card wide">
+          <h3>显存占用</h3>
+          <div class="bar"><i class="seg-experts" id="b-ex"></i><i class="seg-kv" id="b-kv"></i><i class="seg-other" id="b-ot"></i></div>
+          <div class="legend">
+            <span><b style="background:#2f81f7"></b>专家权重 <span id="l-ex">—</span></span>
+            <span><b style="background:#a371f7"></b>KV 缓存 <span id="l-kv">—</span></span>
+            <span><b style="background:#3a4654"></b>其他 <span id="l-ot">—</span></span>
+            <span>合计 <span id="l-tot">—</span></span>
+          </div>
+        </div>
+
+        <div class="card"><h3>显卡</h3><div id="o-gpu"></div></div>
+        <div class="card"><h3>主机</h3><div id="o-host"></div></div>
+        <div class="card"><h3>累计统计</h3><div id="o-totals"></div></div>
+        <div class="card"><h3>引擎</h3><div id="o-engine"></div></div>
+
+        <div class="card wide"><h3>吞吐曲线（最近采样）</h3><canvas id="spark" width="1200" height="120"></canvas></div>
+
+        <div class="card wide">
+          <h3>槽位</h3>
+          <div class="wrap"><table id="t-slots"><thead><tr>
+            <th>槽</th><th>状态</th><th>上下文占用</th><th>速度</th><th>已生成</th><th>首字延迟</th><th>草稿命中</th><th>模型</th>
+          </tr></thead><tbody></tbody></table></div>
+        </div>
+
+        <div class="card wide">
+          <h3>最近请求</h3>
+          <div class="wrap"><table id="t-reqs"><thead><tr>
+            <th>编号</th><th>时间</th><th>接口</th><th>结束</th><th>提示词</th><th>复用</th><th>输出</th><th>耗时</th><th>解码速度</th>
+          </tr></thead><tbody></tbody></table></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────── 对话 ───────── -->
+    <section class="fill" data-tab="chat">
+      <iframe id="chatframe" src="/web/chat.html" title="网页对话"></iframe>
+    </section>
+
+    <!-- ───────── 控制台 ───────── -->
+    <section data-tab="console">
+      <div class="cols">
+        <div class="card">
+          <h3>生成参数（权重）</h3>
+          <div class="btns" style="margin-bottom:10px">
+            <button class="btn sm" data-preset="strict">严谨</button>
+            <button class="btn sm" data-preset="balanced">均衡</button>
+            <button class="btn sm" data-preset="creative">创意</button>
+            <button class="btn sm" data-preset="reset">恢复默认</button>
+          </div>
+          <div id="params"></div>
+          <div class="field" style="grid-template-columns:120px 1fr">
+            <label>系统提示词</label>
+            <textarea id="p-system" placeholder="留空表示不发送系统提示词"></textarea>
+          </div>
+          <div class="btns" style="margin-top:12px">
+            <button class="btn pri" id="btn-apply">应用到对话页</button>
+            <button class="btn" id="btn-save">仅保存</button>
+          </div>
+          <div class="note">「应用到对话页」会写入与聊天页共用的本地存储并刷新嵌入的对话窗口；其余参数（最小概率、惩罚、随机种子）在聊天页中同样生效。</div>
+        </div>
+
+        <div class="card">
+          <h3>参数测试</h3>
+          <textarea id="t-input" placeholder="输入一句话，用上面的参数直接发一条请求，看效果">用一句话解释什么是注意力机制。</textarea>
+          <div class="btns" style="margin-top:10px">
+            <button class="btn pri" id="btn-test">发送</button>
+            <button class="btn" id="btn-stop">停止</button>
+          </div>
+          <div class="sub" id="t-stat" style="margin-top:10px">未发送</div>
+          <pre id="t-out" style="margin-top:10px;min-height:150px">（结果会显示在这里）</pre>
+        </div>
+
+        <div class="card">
+          <h3>模型与运行控制</h3>
+          <div class="row"><span>模型</span><span id="c-model">—</span></div>
+          <div class="row"><span>加载状态</span><span id="c-loaded">—</span></div>
+          <div class="row"><span>已休眠</span><span id="c-asleep">—</span></div>
+          <div class="btns" style="margin-top:12px">
+            <button class="btn" id="btn-load">加载模型</button>
+            <button class="btn dng" id="btn-unload">卸载模型</button>
+          </div>
+          <div class="btns" style="margin-top:10px">
+            <button class="btn sm" id="btn-clear">清空请求监视</button>
+            <button class="btn sm dng" id="btn-totals">重置累计</button>
+          </div>
+          <div class="note" id="c-msg">卸载会释放显存，下次请求时自动重新加载。</div>
+        </div>
+
+        <div class="card">
+          <h3>计价（每百万 token，美元）</h3>
+          <div class="field"><label>输入</label><input type="number" id="cost-in" step="0.01" min="0"><span></span></div>
+          <div class="field"><label>输出</label><input type="number" id="cost-out" step="0.01" min="0"><span></span></div>
+          <div class="field"><label>缓存写入</label><input type="number" id="cost-cw" step="0.01" min="0"><span></span></div>
+          <div class="field"><label>缓存命中</label><input type="number" id="cost-ch" step="0.01" min="0"><span></span></div>
+          <div class="btns" style="margin-top:10px"><button class="btn" id="btn-cost">保存计价</button></div>
+          <div class="note">仅用于累计面板里的费用估算，不影响推理。</div>
+        </div>
+
+        <div class="card wide">
+          <h3>引擎配置（只读）</h3>
+          <div id="c-engine" class="grid" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))"></div>
+          <div class="note">上下文长度、KV 精度、视觉模式等属于启动期配置，需修改 <code>C:\basalt\basalt_config.json</code> 后重启服务才会生效。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────── 模型与引擎 ───────── -->
+    <section data-tab="models">
+      <div class="cols">
+        <div class="card wide">
+          <h3>管理服务</h3>
+          <div id="adm-status" class="sub">检测中…</div>
+          <div class="btns" style="margin-top:10px">
+            <button class="btn" id="adm-start">启动推理服务</button>
+            <button class="btn dng" id="adm-stop">停止推理服务</button>
+            <button class="btn" id="adm-restart">重启推理服务</button>
+            <button class="btn sm" id="adm-refresh">刷新信息</button>
+          </div>
+          <div class="note">这些操作由本机管理服务（127.0.0.1:8090）代为执行，浏览器页面自身做不到读写磁盘与重启进程。管理服务未启动时，请双击 <code>C:\basalt\start-admin.bat</code>。</div>
+        </div>
+
+        <div class="card wide">
+          <h3>已安装的模型</h3>
+          <div class="wrap"><table id="adm-models"><thead><tr>
+            <th>文件</th><th>大小</th><th>别名</th><th>状态</th><th>操作</th>
+          </tr></thead><tbody></tbody></table></div>
+          <div class="note">「设为当前」会把该模型排到配置首位并重启服务；多个模型同时配置时，请求里指定模型名即可让引擎自动切换。</div>
+        </div>
+
+        <div class="card">
+          <h3>下载新模型</h3>
+          <div class="field" style="grid-template-columns:86px 1fr"><label>模型直链</label>
+            <input type="text" id="adm-url" placeholder="https://hf-mirror.com/.../xxx.basalt"></div>
+          <div class="field" style="grid-template-columns:86px 1fr"><label>保存为</label>
+            <input type="text" id="adm-name" placeholder="留空则取链接里的文件名"></div>
+          <div class="btns"><button class="btn pri" id="adm-dl">开始下载</button></div>
+          <div class="note">文件会存到 <code>C:\basalt\models</code>，下完可在左侧列表「加入配置」。下载走单连接，大文件建议用镜像站直链。</div>
+        </div>
+
+        <div class="card">
+          <h3>引擎版本</h3>
+          <div class="row"><span>已安装</span><span id="adm-cur">—</span></div>
+          <div class="row"><span>最新</span><span id="adm-latest">—</span></div>
+          <div class="btns" style="margin-top:10px"><button class="btn" id="adm-check">检查更新</button></div>
+          <div id="adm-assets" style="margin-top:10px"></div>
+          <div class="note"><b>注意：</b>更新会下载新包解压并重启服务。新包里的 <code>serve\web</code> 是原版，<b>中文控制台、中文监视页、对话页和 handler.py 补丁都会没掉</b>，更新后需重跑部署包里的 <code>install.bat</code>。</div>
+        </div>
+
+        <div class="card wide">
+          <h3>任务进度</h3>
+          <div id="adm-jobs"><div class="sub">暂无任务</div></div>
+        </div>
+
+        <div class="card wide">
+          <h3>配置文件 basalt_config.json</h3>
+          <textarea id="adm-cfg" style="min-height:250px"></textarea>
+          <div class="btns" style="margin-top:10px">
+            <button class="btn" id="adm-cfg-save">仅保存</button>
+            <button class="btn pri" id="adm-cfg-restart">保存并重启</button>
+          </div>
+          <div class="note">上下文长度、KV 精度、视觉模式都在这里改；改完必须重启才生效。写错会让服务起不来，改之前建议先备份。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────── 日志 ───────── -->
+    <section data-tab="logs">
+      <div class="toolbar">
+        <select id="log-level">
+          <option value="all">全部等级</option>
+          <option value="info">仅信息</option>
+          <option value="warn">仅警告</option>
+          <option value="err">仅错误</option>
+        </select>
+        <input type="text" id="log-q" placeholder="搜索关键字">
+        <button class="btn sm" id="log-pause">暂停</button>
+        <button class="btn sm" id="log-clear">清空画面</button>
+        <button class="btn sm" id="log-dl">下载</button>
+        <span class="sub" id="log-stat">0 行</span>
+      </div>
+      <div id="logbox"></div>
+    </section>
+
+    <!-- ───────── 请求监视 ───────── -->
+    <section class="fill" data-tab="monitor">
+      <iframe id="monframe" src="/api-monitor" title="请求监视"></iframe>
+    </section>
+
+    <!-- ───────── 接口速查 ───────── -->
+    <section data-tab="api">
+      <div class="cols">
+        <div class="card">
+          <h3>本页可用地址</h3>
+          <div class="row"><span>控制台（本页）</span><span>/</span></div>
+          <div class="row"><span>网页对话</span><span>/web/chat.html</span></div>
+          <div class="row"><span>请求监视</span><span>/api-monitor</span></div>
+          <div class="row"><span>健康检查</span><span>/health</span></div>
+          <div class="row"><span>模型列表</span><span>/v1/models</span></div>
+          <div class="row"><span>对话接口</span><span>/v1/chat/completions</span></div>
+          <div class="row"><span>指标（JSON）</span><span>/metrics</span></div>
+          <div class="note">本服务只提供明文 HTTP，没有 HTTPS；请用 <code>http://</code> 访问。</div>
+        </div>
+        <div class="card">
+          <h3>健康检查</h3>
+          <div class="btns"><button class="btn" id="btn-health">立即检查</button></div>
+          <pre id="health-out" style="margin-top:10px">（点击按钮查看）</pre>
+        </div>
+        <div class="card wide">
+          <h3>命令行示例</h3>
+          <pre id="curl"></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const KEY_API = "basalt.apiKey", KEY_CFG = "basalt.cfg.v1", KEY_EXTRA = "basalt.console.v1";
+const S = { s:null, tab:"overview", logs:[], logAfter:0, logPaused:false, es:null, poll:null, abort:null };
+
+/* ── 工具 ── */
+const num = n => (n===null||n===undefined||isNaN(n)) ? "—" : Number(n).toLocaleString("zh-CN");
+const gib = b => (b===null||b===undefined) ? "—" : (b/1073741824).toFixed(2)+" GiB";
+const tps = v => (v===null||v===undefined||v===0) ? "—" : Number(v).toFixed(1);
+const clock = t => t ? new Date(t*1000).toLocaleTimeString("zh-CN",{hour12:false}) : "—";
+const esc = s => String(s??"").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const STATE_CN = {idle:"空闲", generating:"生成中", reading:"读取提示词", loading:"加载中",
+  queued:"排队中", asleep:"已休眠", unloaded:"未加载", busy:"忙碌", ready:"就绪", starting:"启动中"};
+
+async function api(path, opts={}){
+  const h = Object.assign({Accept:"application/json"}, opts.headers||{});
+  const k = localStorage.getItem(KEY_API);
+  if(k) h["Authorization"] = "Bearer "+k;
+  return fetch(path, Object.assign({}, opts, {headers:h, cache:"no-store"}));
+}
+
+/* ── 标签页 ── */
+function show(tab){
+  S.tab = tab;
+  document.querySelectorAll(".navb").forEach(b => b.classList.toggle("on", b.dataset.tab===tab));
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.dataset.tab===tab));
+  if(tab==="logs") loadLogs(true);
+  if(tab==="models") loadAdmin();
+}
+document.querySelectorAll(".navb").forEach(b => b.onclick = () => show(b.dataset.tab));
+
+/* ── 实时状态 ── */
+function mark(ok){
+  $("dot").className = "dot " + (ok?"ok":"bad");
+  $("conntx").textContent = ok ? "已连接" : "连接中断";
+}
+function connect(){
+  try{
+    const es = new EventSource("/api/state/stream");
+    es.addEventListener("state", e => { try{ setState(JSON.parse(e.data)); mark(true); }catch(_){ } });
+    es.onerror = () => { es.close(); S.es=null; mark(false); poll(); };
+    S.es = es;
+  }catch(e){ poll(); }
+}
+function poll(){
+  if(S.poll) return;
+  S.poll = setInterval(async () => {
+    try{
+      const r = await api("/metrics");
+      if(r.ok){ setState(await r.json()); mark(true); } else mark(false);
+    }catch(e){ mark(false); }
+  }, 1500);
+}
+
+function setState(s){
+  S.s = s;
+  const live = s.live||{}, eng = s.engine||{}, hw = s.hardware||{}, gpu = (hw.gpus||[])[0]||{};
+  $("ver").textContent = "引擎 " + (eng.version||"—") + " · " + (eng.quant||"");
+
+  $("h-model").textContent = eng.model || "—";
+  const st = live.state || "—";
+  const stEl = $("h-state");
+  stEl.textContent = STATE_CN[st] || st;
+  stEl.className = "pill " + (st==="idle" ? "" : st==="generating"||st==="reading" ? "warn" : st==="unloaded" ? "err" : "");
+  $("h-ctx").textContent = num(eng.max_context);
+  $("h-tps").textContent = tps(live.tok_s) + (live.tok_s ? " t/s" : "");
+  $("h-queue").textContent = num(live.queued||0);
+  const mods = ((s.models||[])[0]||{}).architecture?.input_modalities || [];
+  $("h-img").textContent = mods.includes("image") ? "已启用" : "关闭";
+
+  /* 概览 */
+  $("o-state").textContent = STATE_CN[st] || st;
+  $("o-phase").textContent = live.phase ? "阶段：" + live.phase : "等待请求";
+  $("o-tps").textContent = tps(live.tok_s);
+  $("o-pre").textContent = tps(live.prefill_tok_s_mean);
+  $("o-gen").textContent = num(live.generated);
+  $("o-gen-sub").textContent = "提示词 " + num(live.prompt_tokens) + " · 已用 " + (live.elapsed_s? live.elapsed_s.toFixed(1)+" 秒" : "—");
+
+  const parts = gpu.vram_parts || {};
+  const total = gpu.mem_total || 1;
+  $("b-ex").style.width = (parts.experts||0)/total*100 + "%";
+  $("b-kv").style.width = (parts.kv||0)/total*100 + "%";
+  $("b-ot").style.width = (parts.other||0)/total*100 + "%";
+  $("l-ex").textContent = gib(parts.experts); $("l-kv").textContent = gib(parts.kv);
+  $("l-ot").textContent = gib(parts.other); $("l-tot").textContent = gib(gpu.mem_used) + " / " + gib(total);
+
+  $("o-gpu").innerHTML = rows([
+    ["利用率", (gpu.util??"—") + " %"], ["温度", (gpu.temp??"—") + " ℃"],
+    ["功耗", (gpu.power??"—") + " / " + (gpu.power_limit??"—") + " W"],
+    ["核心频率", (gpu.sm_clock??"—") + " MHz"], ["显存频率", (gpu.mem_clock??"—") + " MHz"],
+    ["PCIe", "Gen" + (gpu.pcie_gen??"—") + " ×" + (gpu.pcie_width??"—")],
+    ["降频原因", gpu.throttle || "无"], ["专家槽位", num(gpu.expert_slots)],
+  ]);
+  $("o-host").innerHTML = rows([
+    ["CPU 占用", (hw.cpu??"—") + " %"],
+    ["内存", gib(hw.ram_used) + " / " + gib(hw.ram_total)],
+    ["磁盘读", (hw.disk_read_mb??0).toFixed(1) + " MB/s"],
+  ]);
+  const t = s.totals || {};
+  $("o-totals").innerHTML = rows([
+    ["请求数", num(t.requests)], ["提示词 token", num(t.prompt)],
+    ["缓存复用", num(t.reused)], ["新写入", num(t.written)],
+    ["预填充耗时", ((t.prompt_ms||0)/1000).toFixed(1) + " 秒"],
+    ["解码耗时", ((t.decode_ms||0)/1000).toFixed(1) + " 秒"],
+    ["费用", "$" + (t.cost_usd??0).toFixed(4)],
+  ]);
+  $("o-engine").innerHTML = rows([
+    ["版本", eng.version], ["量化", eng.quant], ["KV 精度", eng.kv],
+    ["上下文上限", num(eng.max_context)], ["弹性 KV 上限", num(eng.elastic_kv_ceiling)],
+    ["并行槽位", num(eng.batch_slots)], ["草稿步数", num(eng.spec)],
+    ["专家缓存", num(eng.expert_cache_mib) + " MiB"],
+  ]);
+
+  const slots = s.slots || [];
+  $("t-slots").querySelector("tbody").innerHTML = slots.map(x => `<tr>
+    <td class="m">${x.id}</td><td>${STATE_CN[x.state]||x.state||"—"}</td>
+    <td class="m">${num(x.ctx_used)} / ${num(x.n_ctx)}</td>
+    <td class="m">${tps(x.tok_s)}</td><td class="m">${num(x.generated)}</td>
+    <td class="m">${x.ttft_s==null?"—":x.ttft_s.toFixed(2)+" 秒"}</td>
+    <td class="m">${x.drafts_accepted==null?"—":x.drafts_accepted+" / "+x.drafts_offered}</td>
+    <td>${esc(x.model||"—")}</td></tr>`).join("") || `<tr><td colspan="8">无数据</td></tr>`;
+
+  const reqs = (s.requests||[]).slice().reverse().slice(0,60);
+  $("t-reqs").querySelector("tbody").innerHTML = reqs.map(r => `<tr>
+    <td class="m">${esc(r.id)}</td><td class="m">${clock(r.time)}</td><td class="m">${esc(r.path||"—")}</td>
+    <td>${esc(r.finish||"—")}</td><td class="m">${num(r.prompt_tokens)}</td><td class="m">${num(r.reused)}</td>
+    <td class="m">${num(r.output_tokens)}</td>
+    <td class="m">${r.duration_s==null?"—":r.duration_s.toFixed(2)+" 秒"}</td>
+    <td class="m">${tps(r.decode_tok_s)}</td></tr>`).join("") || `<tr><td colspan="9">暂无请求</td></tr>`;
+
+  drawSpark(((s.history||{}).tok_s)||[]);
+
+  /* 控制台只读区 */
+  const m0 = (s.models||[])[0] || {};
+  $("c-model").textContent = m0.id || "—";
+  $("c-loaded").textContent = (m0.status||{}).value || "—";
+  $("c-asleep").textContent = m0.asleep ? "是" : "否";
+  const t2 = s.totals || {};
+  if(document.activeElement.id !== "cost-in") $("cost-in").value = t2.cost_input_per_million ?? 0;
+  if(document.activeElement.id !== "cost-out") $("cost-out").value = t2.cost_output_per_million ?? 0;
+  if(document.activeElement.id !== "cost-cw") $("cost-cw").value = t2.cost_cache_write_per_million ?? 0;
+  if(document.activeElement.id !== "cost-ch") $("cost-ch").value = t2.cost_cache_hit_per_million ?? 0;
+}
+function rows(list){ return list.map(([k,v]) => `<div class="row"><span>${k}</span><span>${esc(v??"—")}</span></div>`).join(""); }
+
+function drawSpark(arr){
+  const c = $("spark"); if(!c) return;
+  const dpr = window.devicePixelRatio || 1, w = c.clientWidth || 600, h = 120;
+  c.width = w*dpr; c.height = h*dpr;
+  const g = c.getContext("2d"); g.scale(dpr,dpr);
+  g.clearRect(0,0,w,h);
+  if(!arr.length) return;
+  const mx = Math.max(...arr, 1);
+  g.strokeStyle = "#2a3441"; g.lineWidth = 1;
+  for(let i=1;i<4;i++){ g.beginPath(); g.moveTo(0,h*i/4); g.lineTo(w,h*i/4); g.stroke(); }
+  g.beginPath();
+  arr.forEach((v,i)=>{ const x = arr.length===1 ? w/2 : i/(arr.length-1)*w; const y = h-4-(v/mx)*(h-12); i?g.lineTo(x,y):g.moveTo(x,y); });
+  g.strokeStyle = "#4cc2ff"; g.lineWidth = 2; g.stroke();
+  g.lineTo(w,h); g.lineTo(0,h); g.closePath(); g.fillStyle = "rgba(76,194,255,.12)"; g.fill();
+  g.fillStyle = "#9fb0c0"; g.font = "12px sans-serif";
+  g.fillText("峰值 " + mx.toFixed(1) + " t/s", 8, 14);
+}
+
+/* ── 参数表单 ── */
+const PARAMS = [
+  {k:"temperature", n:"温度", min:0, max:2, step:0.05, def:0.7, tip:"越高越发散，0 接近确定性输出"},
+  {k:"top_p", n:"核采样 top_p", min:0, max:1, step:0.01, def:0.95, tip:"按累计概率截断候选"},
+  {k:"top_k", n:"候选数 top_k", min:0, max:200, step:1, def:20, tip:"0 表示不限制"},
+  {k:"min_p", n:"最小概率 min_p", min:0, max:1, step:0.01, def:0, tip:"低于该相对概率的候选被丢弃"},
+  {k:"repetition_penalty", n:"重复惩罚", min:0.5, max:2, step:0.01, def:1, tip:"1 表示不惩罚"},
+  {k:"presence_penalty", n:"存在惩罚", min:-2, max:2, step:0.01, def:0, tip:"提高已出现词再出现的新鲜度"},
+  {k:"frequency_penalty", n:"频率惩罚", min:-2, max:2, step:0.01, def:0, tip:"按出现次数递减重复"},
+  {k:"seed", n:"随机种子", min:0, max:999999, step:1, def:0, tip:"0 表示每次随机"},
+  {k:"max_tokens", n:"最大输出", min:16, max:65536, step:16, def:2048, tip:"单次回复的 token 上限"},
+];
+const EFFORTS = [["", "不指定（用模型默认）"], ["low","低"], ["medium","中"], ["high","高"], ["xhigh","极高"]];
+const PRESETS = {
+  strict:   {temperature:0.2, top_p:0.9,  top_k:20, min_p:0,    repetition_penalty:1.05, presence_penalty:0, frequency_penalty:0, seed:0},
+  balanced: {temperature:0.7, top_p:0.95, top_k:20, min_p:0,    repetition_penalty:1,    presence_penalty:0, frequency_penalty:0, seed:0},
+  creative: {temperature:1.1, top_p:0.98, top_k:60, min_p:0.02, repetition_penalty:1.08, presence_penalty:0.3, frequency_penalty:0.2, seed:0},
+};
+
+function buildParams(){
+  $("params").innerHTML = PARAMS.map(p => `
+    <div class="field">
+      <label>${p.n}</label>
+      <input type="range" id="r-${p.k}" min="${p.min}" max="${p.max}" step="${p.step}">
+      <input type="number" id="n-${p.k}" min="${p.min}" max="${p.max}" step="${p.step}">
+      <small>${p.tip}</small>
+    </div>`).join("") + `
+    <div class="field">
+      <label>推理强度</label>
+      <select id="n-effort">${EFFORTS.map(([v,t])=>`<option value="${v}">${t}</option>`).join("")}</select>
+      <span></span>
+      <small>思考块越长越慢，但复杂问题更稳</small>
+    </div>`;
+  PARAMS.forEach(p => {
+    const r = $("r-"+p.k), n = $("n-"+p.k);
+    r.oninput = () => n.value = r.value;
+    n.oninput = () => { const v = Number(n.value); if(!isNaN(v)) r.value = v; };
+  });
+}
+function readCfg(){
+  const o = {};
+  PARAMS.forEach(p => { const v = Number($("n-"+p.k).value); o[p.k] = isNaN(v) ? p.def : v; });
+  o.effort = $("n-effort").value;
+  o.system = $("p-system").value;
+  return o;
+}
+function writeCfg(c){
+  PARAMS.forEach(p => { const v = (c[p.k] ?? p.def); $("n-"+p.k).value = v; $("r-"+p.k).value = v; });
+  $("n-effort").value = c.effort || "";
+  $("p-system").value = c.system || "";
+}
+function loadCfg(){
+  let c = {};
+  try{ c = JSON.parse(localStorage.getItem(KEY_CFG)) || {}; }catch(e){ c = {}; }
+  const extra = {};
+  try{ Object.assign(extra, JSON.parse(localStorage.getItem(KEY_EXTRA)) || {}); }catch(e){ }
+  const merged = Object.assign({system:"", temperature:0.7, top_p:0.95, top_k:20, max_tokens:2048, effort:""}, c, extra);
+  writeCfg(merged);
+}
+function saveCfg(){
+  const c = readCfg();
+  const base = {system:c.system, temperature:c.temperature, top_p:c.top_p, top_k:c.top_k, max_tokens:c.max_tokens, effort:c.effort};
+  localStorage.setItem(KEY_CFG, JSON.stringify(base));
+  localStorage.setItem(KEY_EXTRA, JSON.stringify({min_p:c.min_p, repetition_penalty:c.repetition_penalty,
+    presence_penalty:c.presence_penalty, frequency_penalty:c.frequency_penalty, seed:c.seed}));
+  return c;
+}
+document.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => {
+  if(b.dataset.preset === "reset"){ writeCfg(Object.assign({system:$("p-system").value, effort:$("n-effort").value},
+      PARAMS.reduce((o,p)=>(o[p.k]=p.def,o),{}))); return; }
+  writeCfg(Object.assign({system:$("p-system").value, effort:$("n-effort").value}, PRESETS[b.dataset.preset]));
+});
+$("btn-save").onclick = () => { saveCfg(); toast("已保存"); };
+$("btn-apply").onclick = () => {
+  saveCfg();
+  const f = $("chatframe");
+  try{ f.contentWindow.location.reload(); }catch(e){ f.src = f.src; }
+  toast("已应用并刷新对话窗口");
+};
+function toast(msg){ $("c-msg").textContent = msg; }
+
+/* ── 参数测试 ── */
+$("btn-test").onclick = async () => {
+  const c = readCfg();
+  const prompt = $("t-input").value.trim();
+  if(!prompt){ $("t-stat").textContent = "请先输入内容"; return; }
+  const msgs = [];
+  if(c.system) msgs.push({role:"system", content:c.system});
+  msgs.push({role:"user", content:prompt});
+  const body = {model: ($("h-model").textContent||"").trim(), messages:msgs, stream:true,
+    temperature:c.temperature, top_p:c.top_p, max_tokens:c.max_tokens};
+  if(c.top_k>0) body.top_k = c.top_k;
+  if(c.min_p>0) body.min_p = c.min_p;
+  if(c.repetition_penalty && c.repetition_penalty!==1) body.repetition_penalty = c.repetition_penalty;
+  if(c.presence_penalty) body.presence_penalty = c.presence_penalty;
+  if(c.frequency_penalty) body.frequency_penalty = c.frequency_penalty;
+  if(c.seed>0) body.seed = c.seed;
+  if(c.effort) body.reasoning_effort = c.effort;
+
+  S.abort = new AbortController();
+  $("t-out").textContent = "";
+  $("t-stat").textContent = "发送中…";
+  const t0 = performance.now();
+  let out = "", think = "", n = 0;
+  try{
+    const r = await fetch("/v1/chat/completions", {method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(body), signal:S.abort.signal});
+    if(!r.ok){ const e = await r.text(); $("t-stat").textContent = "失败 " + r.status; $("t-out").textContent = e; return; }
+    const rd = r.body.getReader(), dec = new TextDecoder();
+    let buf = "";
+    for(;;){
+      const {done, value} = await rd.read();
+      if(done) break;
+      buf += dec.decode(value, {stream:true});
+      let i;
+      while((i = buf.indexOf("\n")) >= 0){
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i+1);
+        if(!line.startsWith("data:")) continue;
+        const payload = line.slice(5).trim();
+        if(payload === "[DONE]") continue;
+        try{
+          const d = JSON.parse(payload);
+          const dl = d.choices?.[0]?.delta || {};
+          if(dl.reasoning_content){ think += dl.reasoning_content; }
+          if(dl.content){ out += dl.content; n++; }
+          $("t-out").textContent = (think ? "【思考】\n" + think + "\n\n" : "") + out;
+        }catch(_){ }
+      }
+    }
+    const dt = (performance.now()-t0)/1000;
+    $("t-stat").textContent = "完成 · " + dt.toFixed(1) + " 秒 · 输出约 " + n + " 段 · " + (dt>0 ? (out.length/dt).toFixed(0) : "—") + " 字/秒";
+  }catch(e){
+    $("t-stat").textContent = e.name === "AbortError" ? "已停止" : "出错：" + e.message;
+  }
+};
+$("btn-stop").onclick = () => { if(S.abort) S.abort.abort(); };
+
+/* ── 模型与运行控制 ── */
+async function post(path, body, okMsg){
+  try{
+    const r = await api(path, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body||{})});
+    const t = await r.text();
+    toast((r.ok ? okMsg : "失败 " + r.status + "：") + " " + t.slice(0,160));
+  }catch(e){ toast("请求出错：" + e.message); }
+}
+$("btn-load").onclick   = () => post("/load", {}, "已触发加载");
+$("btn-unload").onclick = () => post("/unload", {}, "已请求卸载");
+$("btn-clear").onclick  = () => post("/api/monitor/clear", {}, "已清空监视");
+$("btn-totals").onclick = () => { if(confirm("确定清零累计统计？")) post("/api/totals-reset", {}, "已重置累计"); };
+$("btn-cost").onclick = () => post("/api/pricing", {
+  cost_input_per_million:Number($("cost-in").value)||0,
+  cost_output_per_million:Number($("cost-out").value)||0,
+  cost_cache_write_per_million:Number($("cost-cw").value)||0,
+  cost_cache_hit_per_million:Number($("cost-ch").value)||0,
+}, "已保存计价");
+
+/* ── 日志 ── */
+async function loadLogs(force){
+  if(S.tab!=="logs" && !force) return;
+  try{
+    const r = await api("/api/logs?after=" + S.logAfter + "&limit=500");
+    if(!r.ok) return;
+    const j = await r.json();
+    if(j.lines && j.lines.length){
+      S.logs = S.logs.concat(j.lines).slice(-4000);
+      S.logAfter = j.last;
+    }
+    if(!S.logPaused) renderLogs();
+  }catch(e){ }
+}
+function renderLogs(){
+  const lv = $("log-level").value, q = $("log-q").value.trim().toLowerCase();
+  const list = S.logs.filter(l => (lv==="all" || l.lvl===lv) && (!q || (l.msg||"").toLowerCase().includes(q)));
+  const box = $("logbox");
+  const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+  box.innerHTML = list.map(l => `<div class="ln ${l.lvl}"><span class="t">${clock(l.t)}</span>` +
+    `<span class="lv">${l.lvl}</span><span class="m">${esc(l.msg)}</span></div>`).join("") || `<div class="sub">没有匹配的日志</div>`;
+  if(atBottom) box.scrollTop = box.scrollHeight;
+  $("log-stat").textContent = list.length + " 行" + (S.logPaused ? "（已暂停刷新）" : "");
+}
+$("log-level").onchange = renderLogs;
+$("log-q").oninput = renderLogs;
+$("log-pause").onclick = () => { S.logPaused = !S.logPaused; $("log-pause").textContent = S.logPaused ? "继续" : "暂停"; renderLogs(); };
+$("log-clear").onclick = () => { S.logs = []; renderLogs(); };
+$("log-dl").onclick = () => {
+  const txt = S.logs.map(l => `${clock(l.t)} [${l.lvl}] ${l.msg}`).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([txt], {type:"text/plain;charset=utf-8"}));
+  a.download = "basalt-log.txt"; a.click();
+};
+setInterval(() => loadLogs(false), 2000);
+
+/* ── 接口速查 ── */
+$("btn-health").onclick = async () => {
+  try{
+    const r = await api("/health");
+    $("health-out").textContent = JSON.stringify(await r.json(), null, 2);
+  }catch(e){ $("health-out").textContent = "失败：" + e.message; }
+};
+$("curl").textContent = [
+  "# 健康检查",
+  "curl http://127.0.0.1:8080/health",
+  "",
+  "# 模型列表",
+  "curl http://127.0.0.1:8080/v1/models",
+  "",
+  "# 普通对话",
+  'curl http://127.0.0.1:8080/v1/chat/completions \\',
+  '  -H "Content-Type: application/json" \\',
+  '  -d \'{"model":"qwen4-35b-a3b-abliterated","messages":[{"role":"user","content":"你好"}],"max_tokens":512}\'',
+  "",
+  "# 带图片（视觉已启用时）",
+  'curl http://127.0.0.1:8080/v1/chat/completions \\',
+  '  -H "Content-Type: application/json" \\',
+  '  -d \'{"model":"qwen4-35b-a3b-abliterated","messages":[{"role":"user","content":[{"type":"text","text":"这张图里有什么"},{"type":"image_url","image_url":{"url":"data:image/png;base64,..."}}]}]}\'',
+].join("\n");
+
+/* ── 模型与引擎（经本机管理服务） ── */
+const ADM = "http://127.0.0.1:8090";
+async function adm(path, body){
+  const o = {method: body===undefined ? "GET" : "POST", headers:{Accept:"application/json"}};
+  if(body !== undefined){ o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(body); }
+  const r = await fetch(ADM + path, o);
+  const t = await r.text();
+  let j; try{ j = JSON.parse(t); }catch(e){ j = {raw:t}; }
+  if(!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+  return j;
+}
+async function loadAdmin(){
+  try{
+    const d = await adm("/admin/api/state");
+    const sv = d.service || {};
+    $("adm-status").innerHTML =
+      `管理服务 <b style="color:var(--ok)">在线</b> · 推理服务 ${sv.running ? '<b style="color:var(--ok)">运行中</b>' : '<b style="color:var(--err)">已停止</b>'}` +
+      ` · 端口 ${sv.port} · 进程 ${sv.procs.map(p=>p.role+" "+p.pid).join(" / ") || "无"}` +
+      ` · 磁盘剩余 ${gib(d.disk_free)}`;
+    $("adm-models").querySelector("tbody").innerHTML = (d.models||[]).map(m => {
+      const st = m.configured ? (m.is_first ? '<span class="pill ok">当前</span>' : '<span class="pill">已配置</span>')
+                              : '<span class="pill warn">未配置</span>';
+      const acts = m.configured
+        ? (m.is_first ? "" : `<button class="btn sm" data-act="activate" data-alias="${esc(m.alias)}">设为当前</button>`) +
+          ` <button class="btn sm dng" data-act="remove" data-alias="${esc(m.alias)}">移出配置</button>`
+        : `<button class="btn sm pri" data-act="add" data-file="${esc(m.file)}">加入配置</button>`;
+      return `<tr><td class="m">${esc(m.file)}</td><td class="m">${gib(m.size)}</td>
+        <td>${esc(m.alias||"—")}</td><td>${st}</td><td>${acts}</td></tr>`;
+    }).join("") || `<tr><td colspan="5">models 目录里没有 .basalt 文件</td></tr>`;
+    $("adm-cur").textContent = d.version ? "v" + d.version.replace(/^v/, "") : "—";
+    renderJobs(d.jobs || []);
+    if(document.activeElement.id !== "adm-cfg") $("adm-cfg").value = JSON.stringify(d.config || {}, null, 2);
+  }catch(e){
+    $("adm-status").innerHTML = `<b style="color:var(--err)">管理服务未启动</b>（${esc(e.message)}）· 请双击 <code>C:\\basalt\\start-admin.bat</code>`;
+  }
+}
+function renderJobs(jobs){
+  $("adm-jobs").innerHTML = jobs.length ? jobs.slice().reverse().map(j => {
+    const pct = j.total ? Math.min(100, j.done / j.total * 100) : 0;
+    const kind = j.kind === "engine" ? "引擎更新" : "模型下载";
+    const st = {running:"进行中", done:"已完成", error:"失败", extracting:"解压中", restarting:"重启中"}[j.status] || j.status;
+    return `<div style="margin-bottom:10px">
+      <div class="row"><span>${kind} · ${esc(j.name || j.url || "")}</span><span>${st}</span></div>
+      <div class="bar" style="height:8px"><i style="width:${pct}%;background:var(--acc)"></i></div>
+      <div class="sub">${gib(j.done)} / ${gib(j.total)} · ${gib(j.speed)}/秒${j.error ? " · 错误：" + esc(j.error) : ""}</div>
+    </div>`;
+  }).join("") : `<div class="sub">暂无任务</div>`;
+}
+$("adm-refresh").onclick = loadAdmin;
+$("adm-start").onclick   = async () => { try{ await adm("/admin/api/service", {action:"start", wait:0}); }catch(e){ alert(e.message); } setTimeout(loadAdmin, 1500); };
+$("adm-stop").onclick    = async () => { if(!confirm("确定停止推理服务？")) return; try{ await adm("/admin/api/service", {action:"stop"}); }catch(e){ alert(e.message); } setTimeout(loadAdmin, 1000); };
+$("adm-restart").onclick = async () => { if(!confirm("确定重启推理服务？")) return; try{ await adm("/admin/api/service", {action:"restart", wait:0}); }catch(e){ alert(e.message); } setTimeout(loadAdmin, 2000); };
+$("adm-models").onclick = async e => {
+  const b = e.target.closest("[data-act]"); if(!b) return;
+  const act = b.dataset.act;
+  let body, msg;
+  if(act === "add"){ body = {file:b.dataset.file, restart:true}; msg = "加入配置并重启服务？"; }
+  else if(act === "activate"){ body = {alias:b.dataset.alias, restart:true}; msg = "把该模型设为当前并重启服务？"; }
+  else { body = {alias:b.dataset.alias, restart:true}; msg = "把该模型移出配置并重启服务？"; }
+  if(!confirm(msg)) return;
+  try{ await adm("/admin/api/model/" + act, body); }catch(err){ alert(err.message); }
+  setTimeout(loadAdmin, 2500);
+};
+$("adm-dl").onclick = async () => {
+  const url = $("adm-url").value.trim();
+  if(!url){ alert("请先填模型直链"); return; }
+  try{ await adm("/admin/api/model/download", {url, name:$("adm-name").value.trim()}); }
+  catch(e){ alert(e.message); }
+  setTimeout(loadAdmin, 800);
+};
+$("adm-check").onclick = async () => {
+  $("adm-latest").textContent = "检查中…"; $("adm-assets").innerHTML = "";
+  try{
+    const d = await adm("/admin/api/engine/check");
+    if(!d.ok){ $("adm-latest").textContent = "检查失败：" + (d.error||""); return; }
+    $("adm-latest").textContent = d.tag + "（" + (d.published||"").slice(0,10) + "）";
+    $("adm-assets").innerHTML = (d.assets||[]).map(a =>
+      `<div class="row"><span>${esc(a.name)}</span><span><button class="btn sm" data-up="${esc(a.url)}">下载并更新</button></span></div>`
+    ).join("") || `<div class="sub">这个版本没有 Windows 包</div>`;
+  }catch(e){ $("adm-latest").textContent = "失败：" + e.message; }
+};
+$("adm-assets").onclick = async e => {
+  const b = e.target.closest("[data-up]"); if(!b) return;
+  if(!confirm("确定下载并更新引擎？\n\n新包会覆盖为原版页面，中文控制台、监视页、对话页和补丁都会丢失，更新后需重跑 install.bat。")) return;
+  try{ await adm("/admin/api/engine/update", {url:b.dataset.up}); }catch(err){ alert(err.message); }
+  setTimeout(loadAdmin, 1000);
+};
+function saveCfgText(restart){
+  let obj;
+  try{ obj = JSON.parse($("adm-cfg").value); }
+  catch(e){ alert("JSON 格式有误：" + e.message); return; }
+  if(restart && !confirm("保存并重启服务？")) return;
+  adm("/admin/api/config", {replace:true, config:obj, restart})
+    .then(()=>{ $("adm-cfg").blur(); setTimeout(loadAdmin, restart?2500:400); })
+    .catch(e=>alert("保存失败：" + e.message));
+}
+$("adm-cfg-save").onclick = () => saveCfgText(false);
+$("adm-cfg-restart").onclick = () => saveCfgText(true);
+setInterval(()=>{ if(S.tab==="models") loadAdmin(); }, 2500);
+
+/* ── 侧栏收起 / 主题 ── */
+const NAVK = "basalt.nav.off", THK = "basalt.theme";
+const THEMES = [["dark","深蓝","#4cc2ff"],["emerald","墨绿","#4cd6a8"],["violet","紫罗兰","#b095ff"],
+                ["amber","琥珀","#f0a43a"],["rose","玫红","#f472b6"],["light","亮色","#f4f6f8"]];
+function setNav(off){
+  document.body.classList.toggle("nav-off", off);
+  $("sb-arrow").textContent = off ? "›" : "‹";
+  $("sb-toggle").title = (off ? "展开侧栏" : "收起侧栏") + " Ctrl+B";
+  try{ localStorage.setItem(NAVK, off ? "1" : ""); }catch(e){ }
+}
+$("sb-toggle").onclick = () => setNav(!document.body.classList.contains("nav-off"));
+document.addEventListener("keydown", e => {
+  if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b"){ e.preventDefault(); $("sb-toggle").click(); }
+});
+function setTheme(t){
+  document.documentElement.setAttribute("data-theme", t);
+  try{ localStorage.setItem(THK, t); }catch(e){ }
+  document.querySelectorAll("#theme-pop .thb").forEach(b => b.classList.toggle("on", b.dataset.theme === t));
+  ["chatframe","monframe"].forEach(id => {
+    const f = $(id);
+    if(f && f.contentWindow){ try{ f.contentWindow.postMessage({theme:t}, "*"); }catch(e){ } }
+  });
+}
+$("theme-pop").innerHTML = THEMES.map(([k,n,c]) =>
+  `<button class="thb" data-theme="${k}"><i style="background:${c}"></i>${n}</button>`).join("");
+$("theme-pop").onclick = e => {
+  const b = e.target.closest(".thb"); if(!b) return;
+  setTheme(b.dataset.theme); $("theme-pop").classList.remove("on");
+};
+$("btn-theme").onclick = e => { e.stopPropagation(); $("theme-pop").classList.toggle("on"); };
+document.addEventListener("click", () => $("theme-pop").classList.remove("on"));
+setNav(localStorage.getItem(NAVK) === "1");
+setTheme(localStorage.getItem(THK) || "dark");
+
+/* ── 启动 ── */
+buildParams();
+loadCfg();
+connect();
+setTimeout(()=>{ if(!S.s) poll(); }, 2500);
+</script>
+</body>
+</html>

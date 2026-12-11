@@ -1,0 +1,98 @@
+/* 主题表 —— index.html / chat.html / monitor.html 共用
+   必须放在各页面自身 <style> 之后加载，这样 [data-theme] 的变量才能覆盖 :root 默认值。
+   页面只需在 <head> 里加：
+     <link rel="stylesheet" href="/web/theme.css">
+     <script>document.documentElement.setAttribute("data-theme", localStorage.getItem("basalt.theme")||"dark")</script> */
+
+:root[data-theme="emerald"]{
+  --bg:#0b1411; --panel:#111c18; --panel2:#17251f; --line:#233830;
+  --tx:#e6f2ee; --tx2:#9fc0b6; --tx3:#6c8a80;
+  --acc:#4cd6a8; --acc2:#17966f; --vio:#7dd3fc;
+  --ok:#3fb950; --warn:#e3b341; --err:#f85149;
+  --ubub:#173b30; --ububtx:#e8f5f0;
+  --hl:#14372c; --hlbg:#0e241d;
+}
+:root[data-theme="violet"]{
+  --bg:#110f1a; --panel:#181526; --panel2:#211d33; --line:#322c4a;
+  --tx:#ece9f7; --tx2:#b0a9cf; --tx3:#7d76a0;
+  --acc:#b095ff; --acc2:#7c5cd6; --vio:#f0a3ff;
+  --ok:#3fb950; --warn:#e3b341; --err:#f85149;
+  --ubub:#2c2350; --ububtx:#efebfb;
+  --hl:#2e2558; --hlbg:#1c1738;
+}
+:root[data-theme="amber"]{
+  --bg:#14100b; --panel:#1d1711; --panel2:#271f16; --line:#3a2e21;
+  --tx:#f5ecdf; --tx2:#c9b79b; --tx3:#8e7d64;
+  --acc:#f0a43a; --acc2:#c9771a; --vio:#c9a66b;
+  --ok:#4bb25a; --warn:#f0c14b; --err:#f85149;
+  --ubub:#40301b; --ububtx:#f8efe2;
+  --hl:#4a361c; --hlbg:#2a2013;
+}
+:root[data-theme="rose"]{
+  --bg:#150e13; --panel:#1f151b; --panel2:#2a1c24; --line:#3d2a34;
+  --tx:#f7e8ee; --tx2:#cfaabb; --tx3:#937487;
+  --acc:#f472b6; --acc2:#d6458b; --vio:#c4a1ff;
+  --ok:#3fb950; --warn:#e3b341; --err:#f85149;
+  --ubub:#47243a; --ububtx:#fbeaf2;
+  --hl:#4f2440; --hlbg:#2e1527;
+}
+:root[data-theme="light"]{
+  --bg:#f4f6f8; --panel:#ffffff; --panel2:#eef1f5; --line:#d7dde4;
+  --tx:#1b2430; --tx2:#55616f; --tx3:#8a95a2;
+  --acc:#0b72d6; --acc2:#0b72d6; --vio:#7c5cd6;
+  --ok:#1a7f37; --warn:#9a6700; --err:#cf222e;
+  --ubub:#d6e8fb; --ububtx:#10243b;
+  --hl:#dbeafc; --hlbg:#eef5fe;
+}
+
+/* ── 亮色主题下覆盖各页面写死的深色 ── */
+:root[data-theme="light"] #nav,
+:root[data-theme="light"] #side,
+:root[data-theme="light"] #sheet{ background:#fbfcfd; }
+:root[data-theme="light"] input,
+:root[data-theme="light"] select,
+:root[data-theme="light"] textarea,
+:root[data-theme="light"] pre,
+:root[data-theme="light"] .code,
+:root[data-theme="light"] .body,
+:root[data-theme="light"] #logbox,
+:root[data-theme="light"] #box{ background:#f6f8fa; color:var(--tx); border-color:var(--line); }
+:root[data-theme="light"] .btn,
+:root[data-theme="light"] .newbtn{ background:#eaeef3; border-color:var(--line); color:var(--tx); }
+:root[data-theme="light"] .btn:hover{ background:#dfe5ec; }
+:root[data-theme="light"] .btn.pri,
+:root[data-theme="light"] .newbtn{ background:var(--acc2); border-color:var(--acc2); color:#fff; }
+:root[data-theme="light"] .btn.dng,
+:root[data-theme="light"] .rm{ background:#ffeceb; border-color:#f3b8b4; color:#a40e26; }
+:root[data-theme="light"] .ib:hover,
+:root[data-theme="light"] .navb:hover,
+:root[data-theme="light"] .sess:hover,
+:root[data-theme="light"] .thb:hover{ background:var(--panel2); }
+:root[data-theme="light"] .navb.on,
+:root[data-theme="light"] .sess.on,
+:root[data-theme="light"] .thb.on{ background:#e3edf9; color:var(--acc); }
+:root[data-theme="light"] .bubble{ background:var(--panel); }
+:root[data-theme="light"] .msg.user .bubble{ background:var(--ubub); border-color:#b9d3f0; color:var(--ububtx); }
+:root[data-theme="light"] .msg.user .av{ background:var(--ubub); border-color:#b9d3f0; }
+:root[data-theme="light"] .code .hd,
+:root[data-theme="light"] .think,
+:root[data-theme="light"] .m,
+:root[data-theme="light"] .m .rh{ background:#eef1f5; }
+:root[data-theme="light"] .think .inner{ color:var(--tx2); }
+:root[data-theme="light"] .m.cur .rh,
+:root[data-theme="light"] .uq .uh{ background:var(--hl); }
+:root[data-theme="light"] .uq{ background:var(--hlbg); border-color:var(--acc); }
+:root[data-theme="light"] .curtag,
+:root[data-theme="light"] .fbtn.on{ color:#fff; }
+:root[data-theme="light"] .trunc{ background:#fff8e5; border-color:#e3c36b; color:#8a6100; }
+:root[data-theme="light"] th{ background:var(--panel); }
+:root[data-theme="light"] tbody tr:hover td{ background:#f0f4f8; }
+:root[data-theme="light"] tbody tr.sel td{ background:#e3edf9; }
+:root[data-theme="light"] td{ border-bottom-color:#e6eaf0; }
+:root[data-theme="light"] .seg-other{ background:#c3ccd6; }
+:root[data-theme="light"] .badge.done{ border-color:#b7e0c2; }
+:root[data-theme="light"] .badge.run{ border-color:#e3c36b; }
+:root[data-theme="light"] .badge.err{ border-color:#f3b8b4; }
+:root[data-theme="light"] .chip{ background:var(--panel); }
+:root[data-theme="light"] #theme-pop{ box-shadow:0 8px 30px rgba(0,0,0,.18); }
+:root[data-theme="light"] #sb-toggle:hover{ background:#dfe5ec; }
